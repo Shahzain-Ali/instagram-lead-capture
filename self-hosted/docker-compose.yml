@@ -1,0 +1,80 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    # Not plain "n8n" — an older experimental container already holds that
+    # name on this machine. Leaving it untouched.
+    container_name: n8n-instagram
+
+    # Deliberately NOT "unless-stopped". The webhook is only needed while
+    # developing or recording, and an always-on container drains the laptop
+    # battery. Start it by hand: docker compose up -d
+    restart: "no"
+
+    ports:
+      - "5678:5678"
+
+    environment:
+      # --- public address (ngrok static domain) -------------------------
+      # Without these n8n builds webhook URLs from localhost:5678, which
+      # Meta can never reach.
+      # Tested 2026-08-18: n8n does NOT derive its public identity from
+      # N8N_HOST. Setting N8N_HOST=localhost left the OAuth discovery
+      # documents still advertising the ngrok domain, because n8n takes its
+      # public identity from N8N_WEBHOOK_URL below. One instance = one public
+      # identity; the MCP endpoint and the webhook cannot be split.
+      - N8N_HOST=${NGROK_DOMAIN}
+      - N8N_PROTOCOL=https
+      # N8N_WEBHOOK_URL replaces the deprecated WEBHOOK_URL. Using the old
+      # name still works but logs a deprecation warning.
+      # https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/configure-webhook-urls-with-reverse-proxy
+      - N8N_WEBHOOK_URL=https://${NGROK_DOMAIN}/
+      # ngrok is one proxy hop. Without this n8n reads the wrong client IP.
+      - N8N_PROXY_HOPS=1
+
+      # --- privacy -------------------------------------------------------
+      # Telemetry is ON by default in n8n, with or without a licence key.
+      # It never includes credentials, node parameters or execution data,
+      # but it does send the workflow graph and node types. Switched off.
+      # https://docs.n8n.io/privacy-and-security
+      - N8N_DIAGNOSTICS_ENABLED=false
+
+      # --- webhook signature verification ---------------------------------
+      # Meta signs every webhook with the app secret (X-Hub-Signature-256).
+      # The Code node needs three things to check it:
+      #   the secret itself, permission to read env vars, and Node's crypto.
+      # The value lives in .env, which is gitignored - never in this file.
+      - META_APP_SECRET=${META_APP_SECRET}
+      # Instagram Login apps show a second secret under
+      # Instagram > API setup with Instagram business login. Which of the two
+      # signs the webhook is not stated in Meta's docs, so both are tried.
+      - META_APP_SECRET_ALT=${META_APP_SECRET_ALT:-}
+      # Without this the Code node cannot read $env at all.
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      # Built-in Node modules are unavailable inside the Code node by default.
+      # Only crypto is allowed through - nothing else.
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+
+      # --- database TLS ----------------------------------------------------
+      # Supabase always sends its certificate; what Node could not do was check
+      # it, because "Supabase Root 2021 CA" is not in Node's built-in trust
+      # store. That is what produced "self-signed certificate in certificate
+      # chain" and forced Ignore SSL Issues on.
+      # n8n's Postgres credential has no CA field and no verify-ca/verify-full
+      # mode - only Allow/Disable/Require - so the CA is added one level down,
+      # to Node itself.
+      - NODE_EXTRA_CA_CERTS=/certs/prod-ca-2021.crt
+
+      # --- timezone ------------------------------------------------------
+      # Execution timestamps show local time instead of UTC.
+      - GENERIC_TIMEZONE=Asia/Karachi
+      - TZ=Asia/Karachi
+
+    volumes:
+      # Read-only: the container never needs to change the CA, only read it.
+      - ./certs:/certs:ro
+      # Named volume, not a bind mount. Workflows, credentials and execution
+      # history survive `docker compose down` and image upgrades.
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

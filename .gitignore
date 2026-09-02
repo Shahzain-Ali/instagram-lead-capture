@@ -1,0 +1,12 @@
+# Secrets - never committed
+.env
+*.env
+!.env.example
+
+# Raw n8n exports carry credential ids, webhookId, the webhook path and the
+# verify token in plain text. Only workflow.sanitized.json is publishable.
+self-hosted/*.json
+!workflow.sanitized.json
+
+# Customer data
+sheets/leads.csv

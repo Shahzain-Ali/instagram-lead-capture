@@ -1,0 +1,73 @@
+# Production deployment - Oracle Cloud VM (Ubuntu 24.04)
+# Differs from the laptop compose in three ways, all deliberate:
+#   1. restart: unless-stopped  - this is a server, not a laptop on battery
+#   2. n8n is NOT published publicly - only 127.0.0.1. Caddy is the front door
+#   3. Caddy terminates TLS with an automatic Let's Encrypt certificate
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: n8n-instagram
+    restart: unless-stopped
+
+    # Bound to loopback only. Nothing outside this VM can reach 5678 directly;
+    # every public request must pass through Caddy. Kept published (rather than
+    # removed) so an SSH tunnel can still reach the editor for debugging.
+    ports:
+      - "127.0.0.1:5678:5678"
+
+    environment:
+      # --- public address (DuckDNS + Caddy) ------------------------------
+      # n8n takes its public identity from N8N_WEBHOOK_URL, not N8N_HOST
+      # (measured 2026-08-18). Both are set so they cannot drift.
+      - N8N_HOST=${PUBLIC_DOMAIN}
+      - N8N_PROTOCOL=https
+      - N8N_WEBHOOK_URL=https://${PUBLIC_DOMAIN}/
+      # Caddy is one proxy hop. Without this n8n logs the proxy's IP as the
+      # client IP for every request.
+      - N8N_PROXY_HOPS=1
+
+      # --- privacy -------------------------------------------------------
+      - N8N_DIAGNOSTICS_ENABLED=false
+
+      # --- webhook signature verification --------------------------------
+      # Instagram Login apps expose a second secret; which one signs the
+      # webhook is not documented by Meta, so the Code node tries both.
+      - META_APP_SECRET=${META_APP_SECRET}
+      - META_APP_SECRET_ALT=${META_APP_SECRET_ALT:-}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+
+      # --- database TLS ---------------------------------------------------
+      # Supabase Root 2021 CA is not in Node's built-in trust store, and n8n's
+      # Postgres credential has no CA field - so the CA is added to Node.
+      - NODE_EXTRA_CA_CERTS=/certs/prod-ca-2021.crt
+
+      # --- timezone -------------------------------------------------------
+      - GENERIC_TIMEZONE=Asia/Karachi
+      - TZ=Asia/Karachi
+
+    volumes:
+      - ./certs:/certs:ro
+      - n8n_data:/home/node/.n8n
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Named volumes, not bind mounts: the issued certificate and its private
+      # key live here. Losing them means re-issuing on every restart, which
+      # Let's Encrypt rate-limits.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - n8n
+
+volumes:
+  n8n_data:
+  caddy_data:
+  caddy_config:

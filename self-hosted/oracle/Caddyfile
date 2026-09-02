@@ -1,0 +1,8 @@
+# Caddy obtains and renews a Let's Encrypt certificate for this hostname
+# automatically. Port 80 must stay open for the HTTP-01 challenge - Let's
+# Encrypt proves domain ownership by fetching a file over plain HTTP.
+your-subdomain.duckdns.org {
+	# "n8n" is the service name from docker-compose; Docker's internal DNS
+	# resolves it. Traffic between Caddy and n8n stays inside the VM.
+	reverse_proxy n8n:5678
+}

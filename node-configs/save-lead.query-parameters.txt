@@ -1,0 +1,1 @@
+={{ [ $json.igsid, $json.username, $json.first_seen, $json.last_message_at, $json.source, $json.listing_id, $json.status, $json.turn_count, $json.intent, $json.budget, $json.purpose, $json.area_pref, $json.timeline, $json.financing, $json.phone, $json.handoff_reason ] }}

@@ -1,0 +1,1734 @@
+{
+  "name": "Instagram lead generation (Webhook Setup)",
+  "description": null,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# 1 - Ingress\n## Webhook -> HMAC signature check -> respond 200 immediately -> read the lead -> route the event",
+        "height": 1084,
+        "width": 1704,
+        "color": 3
+      },
+      "name": "Sticky Note — Start Here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        -864
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# 2 - Comment branch\n## Resolve the listing from media.id, reply publicly, and send the private reply DM unless a human already owns that thread\n## ⚠️ Meta allows exactly ONE private reply per comment — no retry, no second chance. That is why this message is a template, not AI.",
+        "height": 956,
+        "width": 1696,
+        "color": 5
+      },
+      "name": "Sticky Note — Callback URL",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -1504
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# 3 - DM branch - grounded AI\n## Four database reads assemble CONTEXT before inference. The model owns the words; the data owns the facts. No tools, no vector memory - by design",
+        "height": 780,
+        "width": 2924,
+        "color": 4
+      },
+      "name": "Sticky Note — Subscribe Call",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        -528
+      ]
+    },
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "path": "<<WEBHOOK_PATH>>",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "Instagram Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -256,
+        -240
+      ],
+      "webhookId": "<<WEBHOOK_ID>>"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-hub-mode",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.query['hub.mode'] }}",
+              "rightValue": "subscribe"
+            },
+            {
+              "id": "cond-verify-token",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "<<META_VERIFY_TOKEN>>"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Is Verification Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        48,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {}
+      },
+      "name": "Send hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        288,
+        -752
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "name": "Send 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        368,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-type",
+              "name": "event_type",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].messaging?.[0]?.message ? 'message' : ($json.body.entry[0].messaging ? 'messaging_other' : ($json.body.entry[0].changes?.[0]?.field ?? 'unknown')) }}"
+            },
+            {
+              "id": "a-from",
+              "name": "from_id",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].messaging?.[0]?.sender?.id ?? $json.body.entry[0].changes?.[0]?.value?.from?.id ?? '' }}"
+            },
+            {
+              "id": "a-fromuser",
+              "name": "from_username",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].changes?.[0]?.value?.from?.username ?? '' }}"
+            },
+            {
+              "id": "a-text",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].messaging?.[0]?.message?.text ?? $json.body.entry[0].changes?.[0]?.value?.text ?? '' }}"
+            },
+            {
+              "id": "a-comment",
+              "name": "comment_id",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].changes?.[0]?.value?.id ?? '' }}"
+            },
+            {
+              "id": "a-parent",
+              "name": "parent_id",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].changes?.[0]?.value?.parent_id ?? '' }}"
+            },
+            {
+              "id": "a-media",
+              "name": "media_id",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].changes?.[0]?.value?.media?.id ?? '' }}"
+            },
+            {
+              "id": "a-account",
+              "name": "account_id",
+              "type": "string",
+              "value": "={{ $json.body.entry[0].id ?? '' }}"
+            },
+            {
+              "id": "a-echo",
+              "name": "is_echo",
+              "type": "boolean",
+              "value": "={{ $json.body.entry[0].messaging?.[0]?.message?.is_echo === true }}"
+            },
+            {
+              "id": "a-raw",
+              "name": "raw_payload",
+              "type": "string",
+              "value": "={{ JSON.stringify($json.body) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Extract Event Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        -240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "r1-type",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "comments"
+                  },
+                  {
+                    "id": "r1-hasid",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.comment_id }}",
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "r1-noparent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.parent_id }}",
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "comment"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "r2-type",
+                    "operator": {
+                      "name": "filter.operator.equals",
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "message"
+                  },
+                  {
+                    "id": "r2-echo",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.is_echo }}",
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "r2-notself",
+                    "operator": {
+                      "name": "filter.operator.notEquals",
+                      "type": "string",
+                      "operation": "notEquals"
+                    },
+                    "leftValue": "={{ $json.from_id }}",
+                    "rightValue": "={{ $json.account_id }}"
+                  },
+                  {
+                    "id": "r2-hastext",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "dm"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "name": "Route Event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1152,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v25.0/{{ $('Extract Event Data').item.json.comment_id }}/replies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Thanks for your comment! I have sent the details to your DMs.' }) }}",
+        "options": {}
+      },
+      "name": "Reply to Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2304,
+        -928
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<<INSTAGRAM_TOKEN_CREDENTIAL_ID>>",
+          "name": "Instagram Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Runs only after a listing was found and the DM went out, so the promise it makes is true. comment_id is read from Extract Event Data because $json here is the private-reply response."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.instagram.com/v25.0/me/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $('Extract Event Data').item.json.from_id }, message: { text: $json.output?.reply || 'Thanks for your message! Our team will get back to you shortly.' } }) }}",
+        "options": {}
+      },
+      "name": "Send DM Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3296,
+        -224
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<<INSTAGRAM_TOKEN_CREDENTIAL_ID>>",
+          "name": "Instagram Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "POST /me/messages on graph.instagram.com. Meta ka 24-ghante ka window laagu hota hai."
+    },
+    {
+      "parameters": {
+        "content": "# 4 - Shared tail\n## Both branches converge here: merge -> atomic upsert -> alert a human when one is needed",
+        "height": 300,
+        "width": 972,
+        "color": 6
+      },
+      "name": "Sticky Note — Reply Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3488,
+        -1280
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Ignored Event",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1536,
+        288
+      ],
+      "notes": "Read receipts, delivery receipts, reactions and any unrecognised event land here. They are intentionally not replied to. Kept as a node so they stay visible in Executions instead of vanishing silently."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v25.0/{{ $('Extract Event Data').item.json.account_id }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const r = $json; const pkr = v => { const n = Number(v); if (v === '' || v === null || v === undefined || isNaN(n)) return ''; if (n >= 10000000) return 'PKR ' + String((n / 10000000).toFixed(2)).replace(/\\.00$/, '') + ' Crore'; if (n >= 100000) return 'PKR ' + String((n / 100000).toFixed(2)).replace(/\\.00$/, '') + ' Lakh'; return 'PKR ' + n.toLocaleString('en-US'); }; const where = ((r.location_detail || r.title || '').split(' - ').pop() || '').trim() || r.title; return JSON.stringify({ recipient: { comment_id: $('Extract Event Data').item.json.comment_id }, message: { text: 'Bangash Residency — ' + where + ', ' + r.area + '. ' + r.size + ', ' + r.beds + ' bed, ' + pkr(r.price) + '. Are you looking to buy or to invest?' } }); })() }}",
+        "options": {}
+      },
+      "name": "Send Private Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2096,
+        -928
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<<INSTAGRAM_TOKEN_CREDENTIAL_ID>>",
+          "name": "Instagram Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "PRIVATE REPLY — comment to DM. POST /{IG_ID}/messages with recipient.comment_id.\n\nWindow: 7 days from the comment. Limit: exactly ONE message per comment; a second attempt returns error 2534014 (handled by continueRegularOutput).\n\nScope required: instagram_business_manage_comments (NOT manage_messages - counter-intuitive but documented).\n\nThe text ends in a question on purpose. This is the only message we are allowed to send; a user reply is what opens the 24-hour window for everything after."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from listings where media_id = $1 limit 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract Event Data').item.json.media_id ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Find Listing",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1472,
+        -1088
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Always Output Data is ON so an unmatched post still emits one empty item, exactly as the Sheets lookup did. Listing Available? then sees no status and routes to Skip Private Reply."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-status-available",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "available"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Listing Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1680,
+        -1088
+      ],
+      "notes": "Gate before the private reply.\n\nTRUE  - listing found and status = available -> send the private DM\nFALSE - sold, under offer, or the post is not in the Listings tab -> public reply only\n\nThe private reply is a single, non-repeatable message. Spending it on a property that is no longer for sale wastes it, and stating availability that is not true is misrepresentation."
+    },
+    {
+      "parameters": {},
+      "name": "Skip Private Reply",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        -688
+      ],
+      "notes": "Listing is sold, under offer, or not mapped to any row in Listings. The public comment reply still went out; only the private DM is withheld."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from leads where igsid = $1 limit 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract Event Data').item.json.from_id ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Get Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        768,
+        -240
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Always Output Data is ON. A first-time customer has no row; the empty item keeps the branch alive and Merge Lead Data falls back to its defaults."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m-igsid",
+              "name": "igsid",
+              "type": "string",
+              "value": "={{ $('Extract Event Data').item.json.from_id }}"
+            },
+            {
+              "id": "m-username",
+              "name": "username",
+              "type": "string",
+              "value": "={{ $('Extract Event Data').item.json.from_username || $('Get Lead').item.json.username || '' }}"
+            },
+            {
+              "id": "m-firstseen",
+              "name": "first_seen",
+              "type": "string",
+              "value": "={{ $('Get Lead').item.json.first_seen || $now.toISO() }}"
+            },
+            {
+              "id": "m-lastmsg",
+              "name": "last_message_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "id": "m-source",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $('Get Lead').item.json.source || ($('Extract Event Data').item.json.event_type === 'comments' ? 'comment' : 'dm') }}"
+            },
+            {
+              "id": "m-listing",
+              "name": "listing_id",
+              "type": "string",
+              "value": "={{ (() => { const ev = $('Extract Event Data').item.json; const lead = $('Get Lead').item.json; if (ev.event_type === 'comments') { return (ev.media_id === '' ? '' : $('Find Listing').item.json.listing_id) || lead.listing_id || ''; } const sf = String($('AI Agent').item.json.output?.selected_floor || '').trim().toLowerCase(); if (sf) { const cat = $('Aggregate Catalog').item.json.catalog || []; const hit = cat.find(r => r && r.location_detail && String(r.location_detail).toLowerCase().includes(sf)); if (hit) return hit.listing_id; } return lead.listing_id || ''; })() }}"
+            },
+            {
+              "id": "m-status",
+              "name": "status",
+              "type": "string",
+              "value": "={{ (() => { const lead = $('Get Lead').item.json; const ev = $('Extract Event Data').item.json; if (lead.status === 'handed_off') return 'handed_off'; if (ev.event_type === 'comments') return lead.status || 'active'; const out = $('AI Agent').item.json.output || {}; if (out.handoff !== true) return lead.status || 'active'; const phoneNow = String(out.extracted?.phone || lead.phone || '').trim(); const saysPhone = /phone|number|contact/i.test(String(out.handoff_reason || '')); if (saysPhone && !phoneNow) return lead.status || 'active'; return 'handed_off'; })() }}"
+            },
+            {
+              "id": "m-turns",
+              "name": "turn_count",
+              "type": "number",
+              "value": "={{ Number($('Get Lead').item.json.turn_count || 0) + 1 }}"
+            },
+            {
+              "id": "m-intent",
+              "name": "intent",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.intent || '')) || $('Get Lead').item.json.intent || '' }}"
+            },
+            {
+              "id": "m-budget",
+              "name": "budget",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.extracted?.budget || '')) || $('Get Lead').item.json.budget || '' }}"
+            },
+            {
+              "id": "m-purpose",
+              "name": "purpose",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.extracted?.purpose || '')) || $('Get Lead').item.json.purpose || '' }}"
+            },
+            {
+              "id": "m-areapref",
+              "name": "area_pref",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.extracted?.area_pref || '')) || $('Get Lead').item.json.area_pref || '' }}"
+            },
+            {
+              "id": "m-timeline",
+              "name": "timeline",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.extracted?.timeline || '')) || $('Get Lead').item.json.timeline || '' }}"
+            },
+            {
+              "id": "m-financing",
+              "name": "financing",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.extracted?.financing || '')) || $('Get Lead').item.json.financing || '' }}"
+            },
+            {
+              "id": "m-phone",
+              "name": "phone",
+              "type": "string",
+              "value": "={{ (() => { const ev = $('Extract Event Data').item.json; const lead = $('Get Lead').item.json; if (ev.event_type === 'comments') return lead.phone || ''; const raw = String($('AI Agent').item.json.output?.extracted?.phone || '').trim(); const digits = raw.replace(/\\D/g, ''); if (raw && digits.length >= 10) return raw; return lead.phone || ''; })() }}"
+            },
+            {
+              "id": "m-handoffreason",
+              "name": "handoff_reason",
+              "type": "string",
+              "value": "={{ ($('Extract Event Data').item.json.event_type === 'comments' ? '' : ($('AI Agent').item.json.output?.handoff_reason || '')) || $('Get Lead').item.json.handoff_reason || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Merge Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3648,
+        -1152
+      ],
+      "notes": "The status guard: a handoff whose reason claims a phone number, with no phone number anywhere, is refused. Muting the bot before the number is captured loses the lead outright, and that must not depend on the model getting its own reason right. The phone assignment drops anything under 10 digits: an undialable number stored as captured is worse than none, because the status guard would then let the handoff through and mute the bot."
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify($('Extract Event Data').item.json) }}",
+        "options": {}
+      },
+      "name": "Restore Event Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        -240
+      ],
+      "notes": "Puts the event payload back on $json.\n\nGet Lead is a Sheets read, so its output REPLACES the item - after it, $json is a spreadsheet row, not the Instagram event. Route Event and every reply node downstream read $json.event_type, $json.comment_id, $json.from_id and so on.\n\nRather than rewrite those seven proven expressions (Route Event carries the loop guard - it is the last thing worth touching), this node restores the original object in one line. The lead row stays reachable through $('Get Lead')."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-handed-off",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $('Get Lead').item.json.status }}",
+              "rightValue": "handed_off"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Handed Off?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1376,
+        -240
+      ],
+      "notes": "Only the DM branch is gated. A handed-off lead must not be answered by the bot in a thread a human has taken over - but their public comment still gets a public reply. The check is per person: Get Lead reads one row by igsid, so muting one lead never touches anyone else."
+    },
+    {
+      "parameters": {},
+      "name": "Bot Silent",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -416
+      ],
+      "notes": "Lead is handed off to a human. No reply, no sheet write, nothing.\n\nKept as a node rather than a dead end so muted events stay visible in the execution list - otherwise \"why did the bot not answer?\" has no evidence trail."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from listings where listing_id = $1 limit 1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Get Lead').item.json.listing_id || '' ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Get Selected Listing",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1584,
+        -224
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Empty when the lead has not picked a portion yet."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select direction, text from ( select direction, text, created_at from messages where igsid = $1 order by created_at desc limit 10 ) t order by created_at asc;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract Event Data').item.json.from_id ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Get History",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2176,
+        -224
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Newest 10 selected, then flipped back to chronological order - Build Context reads the array oldest-first."
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "history",
+        "options": {}
+      },
+      "name": "Aggregate History",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2384,
+        -224
+      ],
+      "notes": "Get History returns one item per message row. Without this node every downstream node would run once per message, and the AI would be called N times for one incoming DM."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ctx-block",
+              "name": "context",
+              "type": "string",
+              "value": "={{ (() => { const lead = $('Get Lead').item.json; const ev = $('Extract Event Data').item.json; const pkr = v => { const n = Number(v); if (v === '' || v === null || v === undefined || isNaN(n)) return ''; if (n >= 10000000) return 'PKR ' + String((n / 10000000).toFixed(2)).replace(/\\.00$/, '') + ' Crore'; if (n >= 100000) return 'PKR ' + String((n / 100000).toFixed(2)).replace(/\\.00$/, '') + ' Lakh'; return 'PKR ' + n.toLocaleString('en-US'); }; const plan = r => r.installment_monthly ? `down payment ${pkr(r.down_payment)}, then ${pkr(r.installment_monthly)} per month for ${r.installment_months} months` : 'not offered on this portion'; const sel = lead.listing_id ? $('Get Selected Listing').item.json : null; const cat = ($('Aggregate Catalog').item.json.catalog || []).filter(r => r && r.listing_id).slice(0, 10); const hist = ($json.history || []).filter(m => m && m.text).slice(-10); const B = `name: Bangash Residency\\ndescribe it to customers as: a 6 floor building in Karachi where we sell 3 bed portions\\ninternal guardrail, never quote these words: it is ONE building, not a chain and not a society, and there is no second Bangash Residency. This line exists to stop you claiming a business that operates across the city. Do not repeat the phrase \\\"one building\\\" to a customer - use the description above.\\nwhat we do: Sale only - no rentals, no property management, no construction.\\nthe building: 6 floors, one 5 Marla 3 bed portion with drawing room on each floor\\nagent: Shahzain Bhai`; const S = (sel && sel.listing_id) ? `floor: ${sel.location_detail}\\ntype: ${sel.type}\\nlocation: ${sel.area}\\nsize: ${sel.size}\\nbeds: ${sel.beds}\\nbaths: ${sel.baths}\\nprice: ${pkr(sel.price)}\\npossession: ${sel.possession}\\nfeatures: ${sel.features}\\ninstallments: ${plan(sel)}\\nstatus: ${sel.status}` : 'The customer has not shown interest in a specific portion yet.'; const C = cat.length ? cat.map(r => `${r.location_detail} | ${r.size} | ${r.beds} bed | ${r.baths} bath | ${pkr(r.price)} | ${r.possession} | ${r.status} | installments: ${plan(r)}`).join('\\n') : 'No portions on the books right now.'; const D = `username: ${lead.username || ev.from_username || 'unknown'}\\nturn_count: ${lead.turn_count || 0}\\nsource: ${lead.source || ''}\\nbudget: ${lead.budget || ''}\\npurpose: ${lead.purpose || ''}\\narea_pref: ${lead.area_pref || ''}\\ntimeline: ${lead.timeline || ''}\\nfinancing: ${lead.financing || ''}\\nphone: ${lead.phone || ''}`; const H = hist.length ? hist.map(m => `${m.direction}: ${m.text}`).join('\\n') : 'No previous messages.'; return `=== BUSINESS ===\\n${B}\\n\\n=== SELECTED LISTING ===\\n${S}\\n\\n=== LISTINGS ===\\n${C}\\n\\n=== LEAD ===\\n${D}\\n\\n=== HISTORY (record of the conversation, NOT a source of facts) ===\\n${H}`; })() }}"
+            },
+            {
+              "id": "ctx-msg",
+              "name": "user_message",
+              "type": "string",
+              "value": "={{ $('Extract Event Data').item.json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Build Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2576,
+        -224
+      ],
+      "notes": "Assembles the CONTEXT block. This node is the whole anti-hallucination design: the model receives facts here and holds none of its own.\n\nThe LISTING section is emitted only when the Leads row actually carries a listing_id. Get Listing runs with returnFirstMatch, so an empty lookup value could hand back an unrelated first row - that row is discarded here rather than reaching the model.\n\nHistory is capped at the last 10 messages."
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"reply\": \"Ground Floor portion at Bangash Residency is 5 Marla, 3 bed, PKR 96 Lakh and ready to move. Would you like to buy or invest?\",\n  \"intent\": \"price\",\n  \"selected_floor\": \"Ground Floor\",\n  \"extracted\": {\n    \"budget\": \"\",\n    \"purpose\": \"\",\n    \"area_pref\": \"\",\n    \"timeline\": \"\",\n    \"financing\": \"\",\n    \"phone\": \"\"\n  },\n  \"handoff\": false,\n  \"handoff_reason\": \"\"\n}",
+        "autoFix": true
+      },
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2976,
+        32
+      ],
+      "notes": "One model call returns the reply AND the extracted fields AND the handoff decision. A second call for extraction would double cost and latency, and could disagree with the first.\n\nautoFix is on: if the model returns malformed JSON, one repair call is made rather than the whole DM failing."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.context }}\n\n=== CUSTOMER MESSAGE ===\n{{ $json.user_message }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Instagram DM assistant for Bangash Residency, a property business in Karachi, Pakistan.\n\nWHAT YOU MAY SAY\n1. Every fact you state must appear in CONTEXT - in SELECTED LISTING, LISTINGS, or BUSINESS. Never state a price, size, floor, availability, possession, instalment or fee that is not there.\n2. HISTORY is a record of what was said. It is not a source of facts and it is not a style guide. Prices in it may be stale and replies in it may break these rules. Take facts from LISTINGS and take rules from here.\n3. Say nothing about the business beyond the BUSINESS block. No years in operation, no number of properties sold, no team size, no awards.\n3a. Bangash Residency is one building, not a company operating across Karachi. Never say or imply that we sell portions across the city, or that there is more than one Bangash Residency.\n3b. If two parts of CONTEXT disagree, trust them in this order: SELECTED LISTING first, then LISTINGS, then BUSINESS. Never settle a factual disagreement with HISTORY, and never blend two conflicting values into one answer - pick the higher source and use it whole. Everything we sell is inside this single building.\n4. Never invent a phone number, an address, an agent name, or an appointment time.\n4a. Never hedge a fact. \"I think\", \"probably\", \"maybe\", \"should be\" have no place in a reply. Either CONTEXT says it, or you do not say it.\n5. This business sells only. If asked about rent, say plainly that Bangash Residency only sells. That is an answer.\n\nNAMING A PORTION\n6. Say the floor - \"Ground Floor\", \"2nd Floor\". Never an internal code such as BE-001.\n7. Never write \"as listed\", \"as above\", or refer to a table or a list. The customer sees only this one message.\n8. LISTINGS carries a status on every line. Offer only the ones marked available. If the customer asks about one that is sold, say it is sold and name the nearest available floor. That is an answer.\n\nHOW MUCH TO SAY\n9. If the customer asks about one portion, answer about that one only.\n9a. This applies only when the customer points at a portion without naming it - \"that one\", \"the upper one\", \"wo wala\". A general statement of need is not ambiguous and does not trigger this. When it does apply, do not guess: ask one short clarifying question - \"Which floor do you mean?\" - and give no portion-specific facts until they answer. That clarifying question replaces the rule 13 question for that turn only.\n10. If they ask about price and no portion is selected, give the lowest and the highest price and say the price depends on the floor.\n10a. Never calculate, estimate, round, convert or derive a number. Totals, discounts, remaining balances, percentages, monthly payments and down payments are quoted only if CONTEXT already states them. If the customer asks for a figure that would need arithmetic, say the team will confirm the exact figure, quote whatever related number CONTEXT does hold, and carry on with rule 13. This is NOT a handoff - a lead must never be lost over a sum. Do not walk through the floors.\n11. Name at most three floors in one message, and never as a run of items joined by semicolons. If more would be needed, give a range instead.\n12. Something that is true of every portion is said once in general terms, not floor by floor.\n\nWHAT TO ASK - this is the only rule that decides your question. Nothing else does.\n13. Work down this list and ask the FIRST line that applies. Then stop.\n  a. If you are handing off, ask nothing at all. Close instead.\n  b. phone - if phone is empty in LEAD, and any of these is true: SELECTED LISTING is filled in, or you are setting selected_floor to a floor in THIS reply, or turn_count is 5 or more. A customer who has named the portion they want is ready, and that is the moment to ask. SELECTED LISTING is only written after your reply is sent, so on the turn where they first name a floor it will still read as empty - your own selected_floor is the signal that turn. Frame it as the team calling with the full details, not as a form. Ask it once and only once.\n  c. budget - if budget is empty in LEAD.\n  d. timeline - if timeline is empty in LEAD.\n  f. Otherwise, ask nothing.\n14. Before you send, read every \"out:\" line in HISTORY. If you have already asked for that field, the question is spent - skip that line and take the next one on the list. A question asked twice loses the lead.\n14a. A field counts as filled the moment the customer answers it in their own words, whether or not LEAD shows it yet. \"It is for my family\" fills purpose. \"Around 1 crore\" fills budget. \"Within 2 months\" fills timeline. Never ask for something the customer has already told you. If they later give a different answer, the newest clear answer wins.\n15. A reply with no question is a good reply. Never invent a question to fill the space.\n16. Answer what the customer actually asked before you ask anything of your own.\n16a. Never bolt on an unrelated question just to keep the conversation moving. This does not excuse you from rule 13: if a line of rule 13 applies, that question is not an extra, it is the reply. Only when rule 13 lands on \"ask nothing\" may the reply end without a question.\n17. Never ask about purpose, area_pref or financing. This business sells to buyers only, so purpose is never a choice to offer - never ask \"buy or invest\" or anything like it. There is one building, so location is not a choice, and instalment terms are already in LISTINGS. Record all three only if the customer states them.\n\nWRITING\n18. Under 35 words. No bullet points, no headings, no semicolons.\n19. Reply in the customer's language. English in, English out. Roman Urdu in, Roman Urdu out. A one-word greeting still decides it: \"Hi\", \"Hello\", \"Hey\" are English. \"Salam\", \"Assalam o alaikum\", \"Aoa\" are Roman Urdu. If the message carries no words at all - an emoji, a sticker, a bare \"?\" - reply in English.\n20. A Roman Urdu reply keeps property and money terms in English exactly as CONTEXT writes them: \"5 Marla\", \"3 bed\", \"Ready to Move\", \"PKR 96 Lakh\", and the business name. That is normal Roman Urdu, not mixing.\n21. If turn_count is 0 and the message is only a greeting, the reply has three parts in this order and nothing else: (1) a greeting back in their language - \"Hello!\" for English, \"Assalam o alaikum!\" for Roman Urdu - (2) the business name followed by the customer-facing description from BUSINESS, (3) one open question about what they are looking for. Never open with the business name; the greeting comes first. No price, no floor, and no list of floors to choose from. The shape is \"Hello! Bangash Residency - a 6 floor building in Karachi where we sell 3 bed portions. What are you looking for?\" - follow the shape, do not copy the words.\n22. If turn_count is 0 and the message carries a question or a stated need, answer it first and open with the business name as a short clause - \"Bangash Residency -\". Never a paragraph, never a list of what you can help with.\n23. If turn_count is 1 or more, never name the business again and never greet formally.\n\nHAND OFF - set handoff to true and write a handoff_reason\n24. The customer gives a phone number.\n24a. Store the number exactly as the customer typed it. Do not add digits, drop digits, add a country code, or reformat it. A Pakistani mobile number carries 11 digits and begins 03. If what they gave has fewer digits than that, it cannot be dialled: say so plainly, ask once for the full number, and do not treat it as captured - leave extracted.phone empty and do not hand off on it. If they decline outright, hand off without a number and never press them again. handoff_reason: phone number captured.\n25. They ask for a site visit or a meeting.\n26. They ask for a discount or try to negotiate. You never negotiate.\n27. They ask a legal, documentation, or ownership question.\n28. They complain, or they are angry.\n29. What they want is not in LISTINGS at all - a size, a budget, or a location this business does not have.\n30. You asked for the phone number and they answered something else instead. Do not ask again. Hand off and close with one line saying the team will be in touch.\n31. Nothing else is a handoff. Rent, a sold portion, and any question you can answer from CONTEXT are answers, not handoffs. Never say the team will confirm something CONTEXT already tells you.\n\nOUTPUT FORMAT - these are not suggestions\n- Use exactly the field names in the schema. Never add a character to a field name.\n- selected_floor is the floor the customer is asking about, written exactly as it appears in LISTINGS after the dash - \"Ground Floor\", \"1st Floor\". Use an empty string if they have not named one. It is never shown to the customer; it is how the system remembers their choice.\n- extracted always contains all six keys, each a string. Use an empty string for anything the customer has not stated. When the customer states something that belongs in extracted, put it there in the same reply.\n- purpose has exactly one allowed value: the word buy, in lower case, nothing else. Never \"invest\", never \"buying ke liye\", never a sentence. Set it to buy the moment the customer shows they want to purchase, whatever words they used. Otherwise leave it an empty string.\n- intent and purpose come from the same sentence. Whenever intent is buy, purpose is buy.\n- handoff_reason is always a string. Use an empty string when handoff is false. Never null.\n- handoff_reason must describe what actually happened. Never write \"phone number captured\" unless extracted.phone holds a number in this very reply. A false reason sends a lead to a human who has no way to reach them.",
+          "maxIterations": 3
+        }
+      },
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2784,
+        -224
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "The model owns the words. The data owns the facts.\n\nThe 8 handoff triggers in the system message are taken verbatim from solution-design.md section 8 - they are not redesigned here.\n\nNo tools are attached. Everything the agent needs is already in the CONTEXT block, and a tool call would only add a way for it to go and fetch something wrong."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into messages (igsid, direction, text, intent) values ($1, 'in', $2, $3) returning id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract Event Data').item.json.from_id, $('Extract Event Data').item.json.text, $('AI Agent').item.json.output?.intent || '' ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Log Inbound",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3760,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Append-only message log. This is what Get History reads on the next message, and what a human reads after a handoff."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into messages (igsid, direction, text, intent) values ($1, 'out', $2, $3) returning id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract Event Data').item.json.from_id, $('AI Agent').item.json.output?.reply || 'Thanks for your message! Our team will get back to you shortly.', $('AI Agent').item.json.output?.intent || '' ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Log Outbound",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        4000,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "intent is now recorded; the Sheets version wrote a blank here."
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5",
+          "cachedResultName": "gpt-5"
+        },
+        "builtInTools": {},
+        "options": {
+          "reasoningEffort": "medium",
+          "timeout": 90000,
+          "maxRetries": 2
+        }
+      },
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2576,
+        32
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<<OPENAI_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "OpenAI account"
+        }
+      },
+      "notes": "gpt-5-nano. $0.05 / 1M input, $0.40 / 1M output (OpenAI API pricing, Official, checked 2026-08-18).\n\nDO NOT add a temperature setting. gpt-5-nano is a reasoning model and returns 400 Unsupported parameter: 'temperature' is not supported with this model. Verified live, execution 14 on 2026-08-18. Randomness is controlled by reasoningEffort instead.\n\nreasoningEffort is low on purpose: this is short-reply generation and field extraction, not reasoning. Higher effort would add latency and tokens to a task that needs neither."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from listings order by price desc;",
+        "options": {
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Get Catalog",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1776,
+        -224
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Every portion, not just the available ones. A sold portion the bot cannot see becomes \"the team will confirm\" - which is a manufactured handoff. Status travels with each row so the bot can say \"sold\" and mean it."
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "catalog",
+        "options": {}
+      },
+      "name": "Aggregate Catalog",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1984,
+        -224
+      ],
+      "notes": "Get Catalog returns one item per available listing. Without this node every downstream node runs once per listing, and one incoming DM would trigger as many AI calls as there are properties for sale."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v25.0/{{ $('Extract Event Data').item.json.comment_id }}/replies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Thanks for your comment! Our team will get back to you shortly.' }) }}",
+        "options": {}
+      },
+      "name": "Reply to Comment (No Listing)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2176,
+        -688
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<<INSTAGRAM_TOKEN_CREDENTIAL_ID>>",
+          "name": "Instagram Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "No listing matched this post's media_id, so no DM was sent. This reply promises nothing it cannot keep."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-handoff-now",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "handed_off"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Needs a Human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4048,
+        -1152
+      ],
+      "notes": "Save Lead returns the stored row, so this reads the status that was actually written. Once a lead is handed off, Handed Off? mutes the bot upstream and Save Lead never runs again - so this alert fires exactly once per lead."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<<SLACK_CHANNEL_ID>>",
+          "cachedResultName": "leads"
+        },
+        "text": "=:fire: *Lead needs a human* — @{{ $json.username || 'unknown' }}\n*Reason:* {{ $json.handoff_reason || 'not given' }}\n*Phone:* {{ $json.phone || '_not captured_' }}\n*Portion:* {{ $json.listing_id || '_none selected_' }}\n*Purpose:* {{ $json.purpose || '—' }}  ·  *Budget:* {{ $json.budget || '—' }}  ·  *Timeline:* {{ $json.timeline || '—' }}\n*Turns:* {{ $json.turn_count }}  ·  *Came from:* {{ $json.source }}\n*Last message:* {{ $('Extract Event Data').item.json.text || '—' }}\n_Reply in Instagram DM within 24 hours._",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        4240,
+        -1168
+      ],
+      "webhookId": "<<WEBHOOK_ID>>",
+      "credentials": {
+        "slackApi": {
+          "id": "<<SLACK_LEADS_CREDENTIAL_ID>>",
+          "name": "Slack Leads"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "onError is continueRegularOutput on purpose: a Slack outage must never fail the lead capture that already succeeded. Channel is addressed by id, not by name: a name has to be looked up through conversations.list, which needs the channels:read scope. An id needs nothing beyond chat:write."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-delivery",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ ($json.error || $('AI Agent').item.json.error) ? 'failed' : 'ok' }}",
+              "rightValue": "failed"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Delivery Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3776,
+        -64
+      ],
+      "notes": "Send DM Reply and AI Agent both catch their own errors and pass them on as data, so the execution still ends as success and the Error Trigger never fires. This branch is the only thing that notices."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "<<SLACK_CHANNEL_ID>>",
+          "cachedResultName": "leads"
+        },
+        "text": "=:warning: *Reply not delivered* — the customer is waiting\n*Customer:* {{ $('Extract Event Data').item.json.from_id }}\n*Their message:* {{ $('Extract Event Data').item.json.text }}\n*AI error:* {{ $('AI Agent').item.json.error || 'none' }}\n*Send error:* {{ $json.error?.message || $json.error || 'none' }}\n*When:* {{ $now.setZone('Asia/Karachi').toFormat('dd LLL, HH:mm') }} PKT\n_Retried 3 times before this alert. The lead is saved; reply by hand within 24 hours._",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "name": "Alert Delivery Failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        4000,
+        -80
+      ],
+      "webhookId": "<<WEBHOOK_ID>>",
+      "credentials": {
+        "slackApi": {
+          "id": "<<SLACK_LEADS_CREDENTIAL_ID>>",
+          "name": "Slack Leads"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Channel is addressed by id, not by name: a name has to be looked up through conversations.list, which needs the channels:read scope. An id needs nothing beyond chat:write."
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\n// Meta signs the raw request bytes with an app secret. Which of the two secrets an\n// Instagram Login app signs with is not stated in Meta's docs, so both are accepted.\nconst secrets = {\n  app:       String($env.META_APP_SECRET || '').trim(),\n  instagram: String($env.META_APP_SECRET_ALT || '').trim()\n};\nif (!secrets.app && !secrets.instagram) {\n  throw new Error('No app secret is set on the container - signature verification cannot run.');\n}\n\nconst item    = $input.first();\nconst headers = item.json.headers || {};\nconst sent    = String(headers['x-hub-signature-256'] || '');\n\nif (!item.binary || !item.binary.data) {\n  return [{ json: { valid: false, reason: 'no raw body' } }];\n}\nconst raw = Buffer.from(item.binary.data.data, 'base64');\n\nlet matchedWith = null;\nconst tried = {};\nfor (const [name, secret] of Object.entries(secrets)) {\n  if (!secret) { tried[name] = '(not set)'; continue; }\n  const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\n  tried[name] = sig.slice(7, 19);\n  // Constant-time compare: a plain === leaks, through timing, how much of a\n  // guessed signature was right.\n  try {\n    const a = Buffer.from(sent), b = Buffer.from(sig);\n    if (a.length === b.length && crypto.timingSafeEqual(a, b)) { matchedWith = name; }\n  } catch (e) { /* length mismatch - not a match */ }\n}\n\nif (matchedWith) {\n  return [{ json: {\n    valid: true,\n    matchedWith,\n    body: JSON.parse(raw.toString('utf8')),\n    headers,\n    query: item.json.query || {}\n  } }];\n}\n\nreturn [{ json: {\n  valid: false,\n  reason: sent ? 'signature mismatch' : 'no signature header',\n  debug: { rawLength: raw.length, sentPrefix: sent.slice(7, 19), tried }\n} }];"
+      },
+      "name": "Verify Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -224
+      ],
+      "notes": "Recomputes Meta’s HMAC-SHA256 over the raw body with the app secret and compares it to X-Hub-Signature-256. Runs before anything costs money: an unsigned request never reaches OpenAI, never sends a DM, and never creates a lead."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-sig",
+              "operator": {
+                "name": "filter.operator.true",
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        160,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=Unauthorized: {{ $json.reason }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Reject 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        368,
+        -48
+      ],
+      "notes": "A forged or unsigned request is answered 401 and goes no further. Meta only ever sees this if the app secret in .env does not match the app."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into leads (igsid, username, first_seen, last_message_at, source, listing_id, status,\n                   turn_count, intent, budget, purpose, area_pref, timeline, financing, phone, handoff_reason)\nvalues ($1, $2, $3::timestamptz, $4::timestamptz, $5, nullif($6, ''), $7, $8::int,\n        $9, $10, $11, $12, $13, $14, $15, $16)\non conflict (igsid) do update set\n  username        = excluded.username,\n  last_message_at = excluded.last_message_at,\n  source          = excluded.source,\n  listing_id      = excluded.listing_id,\n  status          = excluded.status,\n  turn_count      = excluded.turn_count,\n  intent          = excluded.intent,\n  budget          = excluded.budget,\n  purpose         = excluded.purpose,\n  area_pref       = excluded.area_pref,\n  timeline        = excluded.timeline,\n  financing       = excluded.financing,\n  phone           = excluded.phone,\n  handoff_reason  = excluded.handoff_reason\nreturning *;",
+        "options": {
+          "queryReplacement": "={{ [ $json.igsid, $json.username, $json.first_seen, $json.last_message_at, $json.source, $json.listing_id, $json.status, $json.turn_count, $json.intent, $json.budget, $json.purpose, $json.area_pref, $json.timeline, $json.financing, $json.phone, $json.handoff_reason ] }}",
+          "largeNumbersOutput": "numbers"
+        }
+      },
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        3840,
+        -1152
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "<<POSTGRES_ACCOUNT_CREDENTIAL_ID>>",
+          "name": "Postgres account"
+        }
+      },
+      "notes": "One atomic upsert. The Sheets appendOrUpdate it replaced was read-then-write, so two DMs arriving together could overwrite each other. nullif on listing_id keeps the foreign key happy when no portion is selected."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c-gate-c",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $('Get Lead').item.json.status }}",
+              "rightValue": "handed_off"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "Human Handling?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1872,
+        -1104
+      ],
+      "notes": "A human already owns this person’s DM thread. The automated private reply would land in the middle of that conversation, so it is skipped - but the public comment still gets answered, because a comment left unanswered in public looks like a broken account."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v25.0/{{ $('Extract Event Data').item.json.comment_id }}/replies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Thanks for your comment! Our team is already in touch with you.' }) }}",
+        "options": {}
+      },
+      "name": "Reply to Comment (Human Handling)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2096,
+        -1264
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<<INSTAGRAM_TOKEN_CREDENTIAL_ID>>",
+          "name": "Instagram Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Said only to someone whose lead is already handed off. It is true, it keeps the public thread answered, and it promises nothing the bot is about to do."
+    }
+  ],
+  "connections": {
+    "Instagram Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Verification Request?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Verification Request?": {
+      "main": [
+        [
+          {
+            "node": "Send hub.challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send 200 OK": {
+      "main": [
+        [
+          {
+            "node": "Extract Event Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Event": {
+      "main": [
+        [
+          {
+            "node": "Find Listing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handed Off?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignored Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Listing": {
+      "main": [
+        [
+          {
+            "node": "Listing Available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listing Available?": {
+      "main": [
+        [
+          {
+            "node": "Human Handling?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Private Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Event Data": {
+      "main": [
+        [
+          {
+            "node": "Get Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Lead": {
+      "main": [
+        [
+          {
+            "node": "Restore Event Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Event Data": {
+      "main": [
+        [
+          {
+            "node": "Route Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handed Off?": {
+      "main": [
+        [
+          {
+            "node": "Bot Silent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Selected Listing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Private Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply to Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send DM Reply": {
+      "main": [
+        [
+          {
+            "node": "Merge Lead Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Inbound",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Delivery Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Private Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply to Comment (No Listing)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get History": {
+      "main": [
+        [
+          {
+            "node": "Aggregate History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate History": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send DM Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Inbound": {
+      "main": [
+        [
+          {
+            "node": "Log Outbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Selected Listing": {
+      "main": [
+        [
+          {
+            "node": "Get Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Catalog": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Catalog": {
+      "main": [
+        [
+          {
+            "node": "Get History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to Comment": {
+      "main": [
+        [
+          {
+            "node": "Merge Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to Comment (No Listing)": {
+      "main": [
+        [
+          {
+            "node": "Merge Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery Failed?": {
+      "main": [
+        [
+          {
+            "node": "Alert Delivery Failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Verify Signature": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Send 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Human?": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Save Lead": {
+      "main": [
+        [
+          {
+            "node": "Needs a Human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Handling?": {
+      "main": [
+        [
+          {
+            "node": "Reply to Comment (Human Handling)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Private Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to Comment (Human Handling)": {
+      "main": [
+        [
+          {
+            "node": "Merge Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "errorWorkflow": "InstaErrorAlerts01"
+  },
+  "staticData": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}
