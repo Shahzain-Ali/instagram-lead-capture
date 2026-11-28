@@ -4,8 +4,9 @@ An event-driven system that turns Instagram comments and DMs into qualified, sto
 grounded AI agent that answers from a database and hands off to a human before it can invent
 anything.
 
-Built on self-hosted n8n. Running in production on an always-on VM behind TLS, with webhook
-signature verification and automatic token refresh.
+Built on self-hosted n8n. Deployed on an always-on VM behind TLS for a demonstration business
+(see [the note on the data](#a-note-on-the-data)), with webhook signature verification and
+automatic token refresh.
 
 ---
 
@@ -192,7 +193,7 @@ number is refused when no number exists, and anything under 10 digits is not tre
 | `debugging-log.md` | **21 incidents** from the real build: the wrong diagnosis, the payload that settled it, and the transferable lesson |
 | `meta-undocumented-findings.md` | 12 behaviours measured on Meta's API that its documentation does not state — each labelled by confidence |
 | `domain-knowledge.md` | What a Pakistani property listing actually carries, sourced from the market's dominant portal |
-| `workflow.sanitized.json` | The production workflow, 44 nodes, with every secret and instance id replaced by a placeholder |
+| `workflow.sanitized.json` | The deployed workflow, 44 nodes, with every secret and instance id replaced by a placeholder |
 | `.env.example` | Environment variables, with notes on what each one breaks if wrong |
 | `self-hosted/` | Development compose (laptop) |
 | `self-hosted/oracle/` | Production compose + Caddyfile (VM) |
@@ -281,3 +282,12 @@ Bangash Residency is a demonstration business created for this project. The list
 conversations are fictional, and no property is offered for sale. No real society or development is
 named anywhere — attaching invented prices to a real place would make every one of them a false
 claim about somewhere that exists.
+
+---
+
+## License and author
+
+Released under the [MIT License](LICENSE).
+
+Built by **Shahzain Ali**, AI Automation Engineer · Founder, Agentive Solutions.
+[Portfolio](https://shahzainaliportfolio-website-vert.vercel.app/) · [LinkedIn](https://www.linkedin.com/in/shahzain-ali1) · [YouTube](https://youtube.com/@SolutionsWithShahzain)
